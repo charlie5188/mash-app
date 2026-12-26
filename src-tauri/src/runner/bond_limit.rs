@@ -383,6 +383,12 @@ impl BondLimitRuntime {
         }
     }
 
+    pub(crate) fn resume_after_pause(&mut self, at: Instant) {
+        if let Some(state) = &mut self.returning {
+            state.deadline = at + RETURN_TIMEOUT;
+        }
+    }
+
     pub(crate) fn begin_quest_return(&mut self) {
         self.returning = Some(QuestReturn {
             deadline: Instant::now() + RETURN_TIMEOUT,

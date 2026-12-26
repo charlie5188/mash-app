@@ -405,6 +405,9 @@ pub(crate) fn start_battle(app: &crate::ProfileApp, start: BattleStart) -> Resul
             notify: move |body| battle_notification::show(&notification_app, &task_name, body),
         };
         let emit = |message: &str| emit_automation_status(&app, &run.state, "", message);
+        // Gestures take over the mouse here, so the buttons in Mash are hard to reach.
+        let _pause_hotkey = matches!(device_target, crate::device::DeviceTarget::IphoneMirroring)
+            .then(|| pause_hotkey::PauseHotkey::register(&app, &run));
         let Some(session) = prepare_automation_session(
             &app,
             server,
@@ -510,6 +513,15 @@ pub(crate) fn stop_automation(
     Ok(())
 }
 
+#[tauri::command]
+pub(crate) fn set_automation_paused(
+    paused: bool,
+    handle_state: crate::ProfileState<Mutex<RunnerHandle>>,
+) -> Result<(), String> {
+    let run = handle_state.lock().unwrap().current.clone();
+    run.set_paused(paused)
+}
+
 pub(crate) fn stop_all_for_profile(app: &crate::ProfileApp) {
     let _ = stop_automation(app.command_state());
     let _ = stop_enhancement_automation(app.command_state());
@@ -543,6 +555,7 @@ mod craft_essence;
 mod enhancement;
 mod friend_point;
 mod lottery_draw;
+mod pause_hotkey;
 mod startup;
 pub(crate) use craft_essence::*;
 pub(crate) use enhancement::*;

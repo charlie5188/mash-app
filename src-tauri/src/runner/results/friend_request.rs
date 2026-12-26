@@ -41,6 +41,10 @@ impl FriendRequestProgress {
         }
     }
 
+    pub(in crate::runner) fn resume_after_pause(&mut self, at: Instant) {
+        self.phase_started_at = self.phase_started_at.map(|_| at);
+    }
+
     fn enter(&mut self, phase: Phase, now: Instant) {
         self.phase = phase;
         self.phase_started_at = Some(now);

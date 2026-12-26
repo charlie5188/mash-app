@@ -14,6 +14,31 @@ impl BattleRunHandle {
         self.cancel.store(true, Ordering::Relaxed);
     }
 
+    pub(crate) fn set_paused(&self, paused: bool) -> Result<(), String> {
+        self.change_pause(|_| paused).map(|_| ())
+    }
+
+    /// Returns whether the run is now asked to hold.
+    pub(crate) fn toggle_pause(&self) -> Result<bool, String> {
+        self.change_pause(|paused| !paused)
+    }
+
+    fn change_pause(&self, next: impl FnOnce(bool) -> bool) -> Result<bool, String> {
+        let state = self.state.lock().unwrap();
+        let paused = self.pause.load(Ordering::Relaxed);
+        let next = next(paused);
+        // A formation check also shows as Paused. It has its own way to continue.
+        if next
+            && !paused
+            && (self.cancel.load(Ordering::Relaxed)
+                || !matches!(*state, RunnerState::Starting | RunnerState::Running))
+        {
+            return Err("当前没有可以暂停的任务".into());
+        }
+        self.pause.store(next, Ordering::Relaxed);
+        Ok(next)
+    }
+
     pub(crate) fn worker_started(&self) -> bool {
         let started = self.transition_lifecycle(RunnerLifecycleEvent::WorkerStarted);
         started.accepted && started.next == RunnerState::Running
@@ -152,6 +177,37 @@ impl Runner {
 
     pub(crate) fn is_cancelled(&self) -> bool {
         self.run.cancel.load(Ordering::Relaxed)
+    }
+
+    /// Hold here while the user has paused the run. Call only between complete
+    /// actions: the screen is read again afterwards, and progress is kept.
+    pub(crate) fn hold_while_paused(&mut self) {
+        if !self.run.pause.load(Ordering::Relaxed)
+            || self.is_cancelled()
+            || !self
+                .transition_lifecycle(RunnerLifecycleEvent::PauseEntered)
+                .accepted
+        {
+            return;
+        }
+        self.emit("", "已暂停，进度已保留");
+        // Input may have left another app in front. Show where to continue.
+        if let Some(window) = self.app_handle.window() {
+            let _ = crate::profiles::windows::focus(&window);
+        }
+        while self.run.pause.load(Ordering::Relaxed) && !self.is_cancelled() {
+            self.checkpoint_run_statistics_if_due();
+            thread::sleep(Duration::from_millis(100));
+        }
+        if self.is_cancelled() {
+            return;
+        }
+        let now = Instant::now();
+        self.battle.resume_after_pause(now);
+        self.settlement.friend_request.resume_after_pause(now);
+        self.bond_limit.resume_after_pause(now);
+        self.transition_lifecycle(RunnerLifecycleEvent::PauseEnded);
+        self.emit("", "继续运行");
     }
 
     pub(crate) fn should_stop_after_current(&self) -> bool {

@@ -594,6 +594,8 @@ pub(crate) enum RunnerLifecycleEvent {
     WorkerStarted,
     VerificationBlocked,
     VerificationResolved,
+    PauseEntered,
+    PauseEnded,
     StopRequested,
     Finished,
     Failed { message: String },
@@ -617,12 +619,14 @@ pub(crate) fn runner_lifecycle_transition(
             RunnerState::Starting | RunnerState::Running | RunnerState::Paused,
             RunnerLifecycleEvent::StopRequested,
         ) => Some(RunnerState::Idle),
-        (RunnerState::Running, RunnerLifecycleEvent::VerificationBlocked) => {
-            Some(RunnerState::Paused)
-        }
-        (RunnerState::Paused, RunnerLifecycleEvent::VerificationResolved) => {
-            Some(RunnerState::Running)
-        }
+        (
+            RunnerState::Running,
+            RunnerLifecycleEvent::VerificationBlocked | RunnerLifecycleEvent::PauseEntered,
+        ) => Some(RunnerState::Paused),
+        (
+            RunnerState::Paused,
+            RunnerLifecycleEvent::VerificationResolved | RunnerLifecycleEvent::PauseEnded,
+        ) => Some(RunnerState::Running),
         (RunnerState::Running, RunnerLifecycleEvent::Finished) => Some(RunnerState::Finished),
         (_, RunnerLifecycleEvent::Failed { message }) => Some(RunnerState::Error {
             message: message.clone(),
@@ -781,6 +785,8 @@ pub(crate) struct BattleRunHandle {
     pub(crate) team_verification: Mutex<TeamVerificationControl>,
     pub(crate) state: Mutex<RunnerState>,
     pub(crate) cancel: AtomicBool,
+    /// The user asked to hold. The worker enters `Paused` at its next safe point.
+    pub(crate) pause: AtomicBool,
     pub(crate) stop_after_current: AtomicBool,
     pub(crate) stop_reason: OnceLock<BattleStopReason>,
     pub(crate) progress: Mutex<BattleRunProgressEvent>,
@@ -792,6 +798,7 @@ impl BattleRunHandle {
             team_verification: Mutex::new(TeamVerificationControl::new(run_id)),
             state: Mutex::new(state),
             cancel: AtomicBool::new(false),
+            pause: AtomicBool::new(false),
             stop_after_current: AtomicBool::new(false),
             stop_reason: OnceLock::new(),
             progress: Mutex::new(BattleRunProgressEvent {

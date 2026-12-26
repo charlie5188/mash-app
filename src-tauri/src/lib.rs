@@ -76,6 +76,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(move |app| {
             let data_root = paths::app_data_dir(app.handle());
             let report_open_error = |error| {
@@ -312,6 +313,7 @@ pub fn run() {
             commands::automation::start_interlude_automation,
             commands::automation::stop_automation,
             commands::automation::stop_automation_after_current,
+            commands::automation::set_automation_paused,
             commands::automation::get_automation_status,
             commands::automation::get_team_verification,
             commands::automation::resolve_team_verification,
