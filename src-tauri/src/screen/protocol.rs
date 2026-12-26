@@ -46,6 +46,8 @@ pub(super) enum SidecarCommand {
     StopStream,
     StartMumuStream,
     MumuSnapshot,
+    StartMirrorStream,
+    MirrorSnapshot,
     Touch,
     ScrcpyTouch,
     VerifySupportCe,

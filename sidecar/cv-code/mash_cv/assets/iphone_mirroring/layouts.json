@@ -1,0 +1,142 @@
+{
+  "$comment": "Maps a wide iPhone picture onto the 16:9 canvas the recognizers expect. Patches use normalized 16:9 coordinates and later ones win. left/right follow the edges of the hudWidth wide area, center follows the middle of the screen. dx and dy add pixels at a height of 1080. insets trims what is left of the window frame as fractions of the window. Measured on an 874x402 pt iPhone with the JP game: hudWidth is the screen without the 62 pt safe area on each side. Other models need their own values.",
+  "hudWidth": 2016,
+  "insets": {
+    "left": 0,
+    "top": 0,
+    "right": 0,
+    "bottom": 0
+  },
+  "layouts": [
+    {
+      "name": "dialog",
+      "priority": 4,
+      "when": [
+        {
+          "screens": [
+            "APRecovery", "BattleResultLoot", "BattleResultLootEvent", "BattleResultFriendRequest", "BattleResultExp", "BattleResultExpLevelUp", "BattleResultMasterLevelUp", "BattleResultBond", "BattleResultBondLevelUp", "BattleResultContinue"
+          ]
+        },
+        { "screen": "SupportSelect", "element": "dialog_refresh_support" }
+      ],
+      "patches": []
+    },
+    {
+      "name": "battleDialog",
+      "priority": 3,
+      "when": [
+        { "screen": "Battle", "element": "skill_target_close_button" },
+        { "screen": "Battle", "element": "command_spell_close_button" },
+        { "screen": "Battle", "element": "order_change_close_button" },
+        { "screen": "Attack", "element": "cannot_use_np_close_button" },
+        {
+          "template": "battle/dialog_skill_use",
+          "region": { "x": 0.421, "y": 0.211, "w": 0.135, "h": 0.08 },
+          "threshold": 0.8
+        }
+      ],
+      "patches": [
+        { "x": 0.587, "y": 0.0, "w": 0.413, "h": 0.1296, "anchor": "right", "dx": 115 }
+      ]
+    },
+    {
+      "name": "attack",
+      "priority": 2,
+      "when": [
+        {
+          "screens": [
+            "Attack"
+          ]
+        }
+      ],
+      "patches": [
+        { "x": 0.0, "y": 0.0, "w": 0.587, "h": 0.1389, "anchor": "left", "dx": -15 },
+        { "x": 0.587, "y": 0.0, "w": 0.2203, "h": 0.162, "anchor": "right", "dx": 115 },
+        { "x": 0.8073, "y": 0.0, "w": 0.1927, "h": 0.162, "anchor": "right", "dx": 93 },
+        { "x": 0.0, "y": 0.463, "w": 1.0, "h": 0.4074, "anchor": "center", "dy": -38 },
+        { "x": 0.0, "y": 0.8704, "w": 0.7438, "h": 0.1296, "anchor": "left", "dx": -67, "dy": -32 },
+        { "x": 0.7438, "y": 0.8704, "w": 0.1365, "h": 0.1296, "anchor": "right", "dy": -30 },
+        { "x": 0.8802, "y": 0.8889, "w": 0.1198, "h": 0.1111, "anchor": "right", "dy": -43 }
+      ]
+    },
+    {
+      "name": "battle",
+      "priority": 1,
+      "when": [
+        {
+          "screens": [
+            "Battle"
+          ]
+        }
+      ],
+      "patches": [
+        { "x": 0.0, "y": 0.0, "w": 0.587, "h": 0.213, "anchor": "left", "dx": -15 },
+        { "x": 0.587, "y": 0.0, "w": 0.413, "h": 0.2176, "anchor": "right", "dx": 115 },
+        { "x": 0.651, "y": 0.2176, "w": 0.349, "h": 0.3009, "anchor": "right", "dx": 42 },
+        { "x": 0.0, "y": 0.6852, "w": 0.7438, "h": 0.3148, "anchor": "left", "dx": -67, "dy": -32 },
+        { "x": 0.7438, "y": 0.5185, "w": 0.2562, "h": 0.4815, "anchor": "right" },
+        { "x": 0.7438, "y": 0.9074, "w": 0.125, "h": 0.0926, "anchor": "right", "dy": -30 }
+      ]
+    },
+    {
+      "name": "team",
+      "priority": 2,
+      "when": [
+        { "screen": "TeamConfirm", "element": "mission_start" },
+        { "screen": "TeamChange", "element": "confirm" }
+      ],
+      "patches": [
+        { "x": 0.0, "y": 0.0, "w": 0.4, "h": 0.1296, "anchor": "left" },
+        { "x": 0.6, "y": 0.0, "w": 0.4, "h": 0.1296, "anchor": "right" },
+        { "x": 0.8073, "y": 0.8333, "w": 0.1927, "h": 0.1667, "anchor": "right", "dx": 10, "dy": -43 }
+      ]
+    },
+    {
+      "name": "support",
+      "priority": 2,
+      "when": [
+        {
+          "screens": [
+            "SupportSelect"
+          ]
+        }
+      ],
+      "patches": [
+        { "x": 0.0, "y": 0.0, "w": 0.4, "h": 0.1204, "anchor": "left" },
+        { "x": 0.6, "y": 0.0, "w": 0.4, "h": 0.1204, "anchor": "right" },
+        { "x": 0.0, "y": 0.1204, "w": 0.7812, "h": 0.1065, "anchor": "left" },
+        { "x": 0.7812, "y": 0.1204, "w": 0.2188, "h": 0.1065, "anchor": "right" },
+        { "x": 0.0, "y": 0.2269, "w": 0.9375, "h": 0.7731, "anchor": "center", "dx": 29 },
+        { "x": 0.9375, "y": 0.2269, "w": 0.0625, "h": 0.7731, "anchor": "right" }
+      ]
+    },
+    {
+      "name": "menu",
+      "priority": 1,
+      "when": [
+        {
+          "screens": [
+            "SupportSelect",
+            "TeamConfirm",
+            "TeamChange",
+            "ServantSelect",
+            "Main",
+            "Enhancement",
+            "ServantEnhancement",
+            "Ascension",
+            "RankUpQuest",
+            "InterludeList",
+            "InterludeMap",
+            "InterludeStory"
+          ]
+        }
+      ],
+      "patches": [
+        { "x": 0, "y": 0, "w": 0.4, "h": 0.13, "anchor": "left" },
+        { "x": 0.6, "y": 0, "w": 0.4, "h": 0.13, "anchor": "right" },
+        { "x": 0, "y": 0.13, "w": 0.07, "h": 0.12, "anchor": "left" },
+        { "x": 0.7, "y": 0.84, "w": 0.3, "h": 0.16, "anchor": "right" }
+      ]
+    }
+  ]
+}

@@ -9,7 +9,36 @@ fn main() {
     )
     .expect("stage bundled mash-cv code");
     write_template_inventory();
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        build_mirror_helper(&root);
+    }
     tauri_build::build()
+}
+
+/// Bundled next to the other macOS resources and started by the sidecar.
+fn build_mirror_helper(root: &std::path::Path) {
+    let source = root.join("macos/mirror-helper/main.swift");
+    println!("cargo:rerun-if-changed={}", source.display());
+    let directory = root.join("resources/iphone-mirroring");
+    std::fs::create_dir_all(&directory).expect("create mirror helper directory");
+    let output = directory.join("mash-mirror-helper");
+    println!("cargo:rerun-if-changed={}", output.display());
+    let arch = match std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() {
+        Ok("aarch64") => "arm64",
+        _ => "x86_64",
+    };
+    let status = std::process::Command::new("xcrun")
+        .args(["swiftc", "-O", "-swift-version", "5", "-target"])
+        .arg(format!("{arch}-apple-macosx15.0"))
+        .arg(&source)
+        .arg("-o")
+        .arg(&output)
+        .status()
+        .expect("run swiftc, install the Xcode Command Line Tools first");
+    assert!(
+        status.success(),
+        "failed to compile the iPhone Mirroring helper"
+    );
 }
 
 fn write_template_inventory() {

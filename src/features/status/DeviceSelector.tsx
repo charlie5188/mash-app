@@ -30,6 +30,17 @@ interface AdbResetResult {
 
 const POLL_INTERVAL_MS = 3000;
 
+const NATIVE_TEXT = {
+  mumu: {
+    title: "选择 MuMu 实例", loading: "正在读取 MuMu 实例…", empty: "没有找到 MuMu 实例",
+    missing: "未检测到 MuMu 实例",
+  },
+  iphoneMirroring: {
+    title: "检查 iPhone 镜像", loading: "正在读取 iPhone 画面…", empty: "没有找到 iPhone 镜像窗口",
+    missing: "未检测到 iPhone 镜像",
+  },
+};
+
 interface DeviceSelectorProps {
   runnerRunning: boolean;
   onOperationLogOpenChange?: (open: boolean) => void;
@@ -40,7 +51,9 @@ export function DeviceSelector({
   runnerRunning, onOperationLogOpenChange, onLogEntry,
 }: DeviceSelectorProps) {
   const { connection, receive, error } = useDeviceConnection();
-  const native = connection?.backend === "mumu";
+  const nativeText = connection && connection.backend !== "adb" ? NATIVE_TEXT[connection.backend] : null;
+  const native = nativeText != null;
+  const mirroring = connection?.backend === "iphoneMirroring";
   const capabilities = connection?.capabilities;
   const [pollError, setPollError] = useState<string | null>(null);
   const [status, setStatus] = useState<DeviceStatus>({ connected: false, deviceName: null });
@@ -190,7 +203,7 @@ export function DeviceSelector({
       <Dialog.Root open={deviceDialogOpen} onOpenChange={setDeviceDialogOpen}>
         <Dialog.Content maxWidth="720px" className="adb-device-dialog">
           <DeviceDialogHeader
-            title={native ? "选择 MuMu 实例" : "选择 ADB 设备"}
+            title={nativeText?.title ?? "选择 ADB 设备"}
             description="选择后会保存该连接，下次优先使用。"
             scanning={deviceScanState === "loading"}
             disabled={selectingSerial != null}
@@ -213,14 +226,14 @@ export function DeviceSelector({
           {deviceScanState === "loading" && (
             <Flex direction="column" align="center" justify="center" gap="4" className="adb-device-dialog-state">
               <Spinner size="3" />
-              <Text size="2" color="gray">{native ? "正在读取 MuMu 实例…" : "正在读取现有 ADB 设备…"}</Text>
+              <Text size="2" color="gray">{nativeText?.loading ?? "正在读取现有 ADB 设备…"}</Text>
             </Flex>
           )}
 
           {deviceScanState === "empty" && (
             <Flex direction="column" align="center" justify="center" gap="4" className="adb-device-dialog-state">
               <DesktopIcon width={28} height={28} style={{ color: "var(--gray-9)" }} />
-              <Text size="2" color="gray">{native ? "没有找到 MuMu 实例" : "未检测到可用 ADB 设备"}</Text>
+              <Text size="2" color="gray">{nativeText?.empty ?? "未检测到可用 ADB 设备"}</Text>
             </Flex>
           )}
 
@@ -250,7 +263,7 @@ export function DeviceSelector({
                       {device.previewPath ? <img src={native ? device.previewPath : convertFileSrc(device.previewPath)} alt={`${device.serial} 截图`} /> : <DesktopIcon aria-label="暂无预览" />}
                     </span>
                     <span className="adb-device-meta">
-                      <span className="adb-device-serial">{native ? "实例 #" : ""}{device.serial}</span>
+                      <span className="adb-device-serial">{mirroring ? "iPhone" : native ? `实例 #${device.serial}` : device.serial}</span>
                       {device.description && (
                         <span className="adb-device-description">{device.description}</span>
                       )}
@@ -328,8 +341,10 @@ export function DeviceSelector({
               className={`status-dot ${status.connected ? "connected" : "disconnected"}`}
             />
             <Text size="1" className="status-label">
-              {native
-                ? (status.connected ? "MuMu · 实例 #" + connection.vmIndex : "MuMu · 未连接")
+              {mirroring
+                ? (status.connected ? "iPhone 镜像 · 已连接" : "iPhone 镜像 · 未连接")
+                : native
+                ? (status.connected ? "MuMu · 实例 #" + connection?.vmIndex : "MuMu · 未连接")
                 : (status.connected ? "游戏已连接" : "游戏未连接")}
             </Text>
           </Button>
@@ -352,7 +367,7 @@ export function DeviceSelector({
               }}
             >
               {deviceScanState === "loading" ? <Spinner size="1" /> : <DesktopIcon width={14} height={14} />}
-              选择设备
+              {mirroring ? "检查画面" : "选择设备"}
             </Button>
 
             {!native && emulatorSupported && (
@@ -380,7 +395,7 @@ export function DeviceSelector({
               </Flex>
             ) : (
               <Flex direction="column" gap="2">
-                <Text size="2" color="gray">{native ? pollError ?? status.deviceName ?? "未检测到 MuMu 实例" : "未检测到游戏设备"}</Text>
+                <Text size="2" color="gray">{nativeText ? pollError ?? status.deviceName ?? nativeText.missing : "未检测到游戏设备"}</Text>
                 <Button
                   size="1"
                   variant="soft"

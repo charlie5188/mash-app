@@ -5,6 +5,7 @@
 ## 架构与开发
 
 - [模块结构](module-structure.md)：代码目录、职责与扩展约定。
+- [iPhone 镜像连接](iphone-mirroring.md)：在 Mac 上连接 iPhone、宽屏校准与构建。
 - [Windows 开发](windows.md)：依赖、本地构建和 MuMu 画面采集排查。
 - [mash-cv](../sidecar/cv-code/README.md)：Python 环境、通信协议、测试与打包。
 - [CV 资源](../src-tauri/resources/README.md)：区服配置、模板与运行时清单。

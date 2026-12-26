@@ -5,6 +5,8 @@ import { invoke } from "../../tauri";
 import type { EmulatorOptions } from "../../types/emulator";
 import type { Backend, DeviceConnection } from "./useDeviceConnection";
 
+const BACKEND_LABELS: Record<Backend, string> = { adb: "通用", mumu: "MuMu", iphoneMirroring: "iPhone 镜像" };
+
 interface Props {
   connection: DeviceConnection;
   disabled: boolean;
@@ -45,9 +47,14 @@ export function BackendPicker({ connection, disabled, onChange }: Props) {
       <SegmentedControl.Root aria-label="连接方式" size="1" value={connection.backend} disabled={disabled || busy}
         onValueChange={value => void run(() => select(value as Backend))}>
         {connection.choices.map(backend => (
-          <SegmentedControl.Item key={backend} value={backend}>{backend === "adb" ? "通用" : "MuMu"}</SegmentedControl.Item>
+          <SegmentedControl.Item key={backend} value={backend}>{BACKEND_LABELS[backend]}</SegmentedControl.Item>
         ))}
       </SegmentedControl.Root>
+      {connection.backend === "iphoneMirroring" && (
+        <Text size="1" color="gray">
+          运行时会占用鼠标，请保持 iPhone 镜像窗口可见。首次使用需允许「屏幕录制」和模拟鼠标点击的权限。
+        </Text>
+      )}
       {connection.capabilities.installations && (
         <>
           <Text size="1" color="gray" style={{ overflowWrap: "anywhere", maxWidth: 250 }}>

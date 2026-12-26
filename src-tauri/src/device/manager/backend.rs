@@ -218,3 +218,76 @@ impl DeviceBackend for MuMu {
         })
     }
 }
+
+/// A Mac mirrors a single phone, so discovery lists one fixed entry.
+const PHONE: &str = "iphone";
+
+pub(super) struct IphoneMirroring;
+
+impl IphoneMirroring {
+    fn read(app: &ProfileApp) -> Result<DeviceStatus, String> {
+        let (connected, message) = iphone_mirroring::Binding::open(app)?.status()?.describe();
+        Ok(DeviceStatus {
+            connected,
+            device_name: Some(message.into()),
+        })
+    }
+}
+
+impl DeviceBackend for IphoneMirroring {
+    fn tools(&self) -> Capabilities {
+        Capabilities {
+            capture_notice: Some(MIRROR_CAPTURE_NOTICE),
+            ..Default::default()
+        }
+    }
+    fn target(&self, _: &ProfileApp, _: &Selection) -> Result<DeviceTarget, String> {
+        Ok(DeviceTarget::IphoneMirroring)
+    }
+    fn status(&self, app: ProfileApp, lease: Lease) -> Task<Option<DeviceStatus>> {
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                let _lease = lease;
+                Self::read(&app).map(Some)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+        })
+    }
+    fn discover(&self, app: ProfileApp, lease: Lease) -> Task<Vec<DevicePreview>> {
+        Box::pin(async move {
+            tauri::async_runtime::spawn_blocking(move || {
+                let _lease = lease;
+                let _work = app.state::<ProfileWork>().reserve_io()?;
+                let status = Self::read(&app)?;
+                // Taking a picture also makes macOS ask for a missing permission.
+                let preview = iphone_mirroring::Binding::open(&app).and_then(|binding| {
+                    iphone_mirroring::recognition_client(&app)?.mirror_snapshot(&binding)
+                });
+                let (preview_path, description) = match preview {
+                    Ok(png) => (
+                        format!("data:image/png;base64,{png}"),
+                        status.device_name.unwrap_or_default(),
+                    ),
+                    Err(error) => (String::new(), error),
+                };
+                Ok(vec![DevicePreview {
+                    serial: PHONE.into(),
+                    description,
+                    selected: true,
+                    selected_mumu: false,
+                    preview_path,
+                }])
+            })
+            .await
+            .map_err(|e| e.to_string())?
+        })
+    }
+    fn select(&self, app: &ProfileApp, _: &mut Lease, id: String) -> Result<DeviceStatus, String> {
+        if id != PHONE {
+            return Err("设备不存在，请刷新后重试".into());
+        }
+        close_debug(app)?;
+        Self::read(app)
+    }
+}

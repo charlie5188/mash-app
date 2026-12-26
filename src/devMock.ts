@@ -1,4 +1,4 @@
-import { generalConnection, nativeConnection } from "./test/deviceConnection";
+import { generalConnection, mirroringConnection, nativeConnection } from "./test/deviceConnection";
 import type { ThresholdKey } from "./features/settings/recognitionSettingsModel";
 import { commandEditorDevBridge } from "./commandEditorDevMock";
 import { createInitialProjectSlots } from "./features/team/projectSlots";
@@ -685,12 +685,13 @@ async function invokeLegacyDevMock<T>(cmd: string, args: InvokeArgs = {}): Promi
       return deviceConnection as T;
     case "set_device_backend":
       deviceConnection = {
-        ...(args.backend === "adb" ? generalConnection : nativeConnection),
+        ...(args.backend === "adb" ? generalConnection : args.backend === "mumu" ? nativeConnection : mirroringConnection),
         mumuWindowFallback: deviceConnection.mumuWindowFallback, revision: deviceConnection.revision + 1,
       };
       return deviceConnection as T;
     case "check_device":
       if (deviceConnection.backend === "mumu") return { connected: true, deviceName: "MuMu #0" } as T;
+      if (deviceConnection.backend === "iphoneMirroring") return { connected: true, deviceName: "iPhone 镜像" } as T;
       return { connected: selectedAdbSerial != null, deviceName: selectedAdbSerial } as T;
     case "pending_restart_version":
     case "check_application_update":
@@ -731,6 +732,7 @@ async function invokeLegacyDevMock<T>(cmd: string, args: InvokeArgs = {}): Promi
     }
     case "refresh_devices":
       if (deviceConnection.backend === "mumu") return [{ serial: "0", selected: true, description: "MuMu · 运行中", previewPath: "" }] as T;
+      if (deviceConnection.backend === "iphoneMirroring") return [{ serial: "iphone", selected: true, description: "iPhone 镜像", previewPath: "" }] as T;
       if (selectedAdbSerial == null && connectedAdbSerials.has(defaultAdbSerial)) {
         selectedAdbSerial = defaultAdbSerial;
       }
@@ -742,6 +744,7 @@ async function invokeLegacyDevMock<T>(cmd: string, args: InvokeArgs = {}): Promi
       })) as T;
     case "select_device":
       if (deviceConnection.backend === "mumu") return { connected: true, deviceName: "MuMu #0" } as T;
+      if (deviceConnection.backend === "iphoneMirroring") return { connected: true, deviceName: "iPhone 镜像" } as T;
       selectedAdbSerial = String(args.serial);
       return { connected: true, deviceName: selectedAdbSerial } as T;
     case "connect_adb_device": {

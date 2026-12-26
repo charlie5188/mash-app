@@ -1,4 +1,4 @@
-import { generalConnection, nativeConnection } from "../../../test/deviceConnection";
+import { generalConnection, mirroringConnection, nativeConnection } from "../../../test/deviceConnection";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { Theme } from "@radix-ui/themes";
 import { screen, waitFor, act } from "@testing-library/react";
@@ -1364,4 +1364,35 @@ it("switches the popover and the next status query to the selected backend", asy
   expect(await screen.findByRole("button", { name: /MuMu · 实例 #0/ })).toBeVisible();
   expect(screen.queryByText("重置 ADB")).toBeNull();
   expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === "check_device")).toHaveLength(2);
+});
+
+it("switches to iPhone Mirroring and shows what still needs attention", async () => {
+  vi.mocked(listen).mockImplementation(async () => () => {});
+  let current = generalConnection;
+  vi.mocked(invoke).mockImplementation(async (command, args) => {
+    if (command === "get_device_connection") return current;
+    if (command === "set_device_backend") {
+      expect(args).toMatchObject({ backend: "iphoneMirroring", expectedRevision: 0 });
+      current = mirroringConnection;
+      return current;
+    }
+    if (command === "check_device") {
+      return current === mirroringConnection
+        ? { connected: false, deviceName: "请先打开「iPhone 镜像」并连接手机" }
+        : { connected: true, deviceName: "emulator-5554" };
+    }
+    if (command === "refresh_devices") return [{ serial: "iphone", description: "缺少「屏幕录制」权限", previewPath: "" }];
+    return null;
+  });
+  const user = userEvent.setup();
+  renderTaskWindow(<StatusBar />);
+  await user.click(await screen.findByRole("button", { name: /游戏已连接/ }));
+  await user.click(screen.getByRole("radio", { name: "iPhone 镜像" }));
+  expect(await screen.findByRole("button", { name: /iPhone 镜像 · 未连接/ })).toBeVisible();
+  expect(screen.getByText("请先打开「iPhone 镜像」并连接手机")).toBeVisible();
+  expect(screen.getByText(/请保持 iPhone 镜像窗口可见/)).toBeVisible();
+  expect(screen.queryByText("重置 ADB")).toBeNull();
+  expect(screen.queryByText("发现安装目录")).toBeNull();
+  await user.click(screen.getByText("检查画面"));
+  expect(await screen.findByText("缺少「屏幕录制」权限")).toBeVisible();
 });

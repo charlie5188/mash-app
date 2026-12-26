@@ -1,6 +1,6 @@
 # Mash
 
-基于 Tauri、Rust 和 React 的《Fate/Grand Order》自动化工具，通过 ADB 连接 Android 设备或模拟器，使用图像识别执行操作。
+基于 Tauri、Rust 和 React 的《Fate/Grand Order》自动化工具，通过 ADB 连接 Android 设备或模拟器，使用图像识别执行操作。在 Mac 上也可以通过[iPhone 镜像](docs/iphone-mirroring.md)连接 iPhone。
 
 [下载安装](https://docs.mash.xiaotongx.com/start/install/) · [使用文档](https://docs.mash.xiaotongx.com/) · [开发文档](docs/README.md) · [参与贡献](CONTRIBUTING.md)
 

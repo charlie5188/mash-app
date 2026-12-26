@@ -1,4 +1,5 @@
 from mash_cv.core.session import CvSession
+from mash_cv.detection.mirror_scene import layout_matcher
 
 
 def start_stream(session: CvSession, cmd: dict, confirm_retry) -> dict:
@@ -27,5 +28,18 @@ def mumu_snapshot(session: CvSession, cmd: dict) -> dict:
 
     try:
         return snapshot(cmd)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def start_mirror_stream(session: CvSession, cmd: dict) -> dict:
+    return session.frames.start_mirror(cmd, layout_matcher(session.settings, session.store))
+
+
+def mirror_snapshot(session: CvSession, cmd: dict) -> dict:
+    from mash_cv.streaming.mirror import snapshot
+
+    try:
+        return snapshot(cmd, layout_matcher(session.settings, session.store))
     except Exception as exc:
         return {"ok": False, "error": str(exc)}

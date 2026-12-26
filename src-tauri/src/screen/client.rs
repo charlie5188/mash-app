@@ -47,13 +47,21 @@ enum StreamBinding {
         control_mode: TouchControlMode,
     },
     Mumu(crate::device::mumu::Binding),
+    IphoneMirroring(crate::device::iphone_mirroring::Binding),
 }
 
 impl StreamSession {
     fn native(&self) -> Option<&crate::device::mumu::Binding> {
         match &self.binding {
             StreamBinding::Mumu(binding) => Some(binding),
-            StreamBinding::Android { .. } => None,
+            StreamBinding::Android { .. } | StreamBinding::IphoneMirroring(_) => None,
+        }
+    }
+
+    fn mirror(&self) -> Option<&crate::device::iphone_mirroring::Binding> {
+        match &self.binding {
+            StreamBinding::IphoneMirroring(binding) => Some(binding),
+            StreamBinding::Android { .. } | StreamBinding::Mumu(_) => None,
         }
     }
 }
@@ -684,6 +692,72 @@ impl SidecarClient {
             .filter(|s| !s.is_empty())
             .map(str::to_owned)
             .ok_or("MuMu 未返回截图".into())
+    }
+
+    pub(crate) fn start_mirror(
+        &mut self,
+        binding: &crate::device::iphone_mirroring::Binding,
+    ) -> Result<(u32, u32), CvError> {
+        let mut params = binding.params();
+        params["control"] = serde_json::json!(true);
+        let req = request(SidecarCommand::StartMirrorStream, params)?;
+        self.stream = None;
+        let resp = self
+            .send_recv_with_timeout(&req, Duration::from_secs(25))
+            .inspect_err(|_| self.healthy = false)?;
+        if resp["ok"] != true {
+            // The sidecar already closed its helper, so it can serve a retry.
+            let reason = resp["error"].as_str().unwrap_or("未知错误");
+            return Err(format!("iPhone 镜像连接失败: {reason}").into());
+        }
+        let control = StreamControl::from_stream_response(self.transport.clone(), &resp)
+            .filter(|channel| channel.source == "iphoneMirroring");
+        let Some(control) = control else {
+            self.healthy = false;
+            let _ = self.stop_stream();
+            return Err("iPhone 镜像未返回有效的画面或点击会话".into());
+        };
+        let size = control.size;
+        self.stream = Some(StreamSession {
+            size,
+            binding: StreamBinding::IphoneMirroring(binding.clone()),
+            control: Some(control),
+        });
+        self.recognition_context["stream"] =
+            serde_json::json!({"backend":"iphoneMirroring","width":size.0,"height":size.1});
+        Ok(size)
+    }
+
+    pub(crate) fn active_mirror(&self) -> Option<&crate::device::iphone_mirroring::Binding> {
+        self.stream.as_ref().and_then(StreamSession::mirror)
+    }
+
+    pub(crate) fn mirror_control(
+        &self,
+        binding: &crate::device::iphone_mirroring::Binding,
+    ) -> Option<StreamControl> {
+        let stream = self.stream.as_ref()?;
+        (stream.mirror() == Some(binding))
+            .then(|| stream.control.clone())
+            .flatten()
+    }
+
+    pub(crate) fn mirror_snapshot(
+        &mut self,
+        binding: &crate::device::iphone_mirroring::Binding,
+    ) -> Result<String, String> {
+        let req = request(SidecarCommand::MirrorSnapshot, binding.params())?;
+        let resp = self
+            .send_recv_with_timeout(&req, Duration::from_secs(20))
+            .inspect_err(|_| self.healthy = false)
+            .map_err(|e| e.to_string())?;
+        match resp["pngB64"].as_str() {
+            Some(png) if resp["ok"] == true => Ok(png.to_owned()),
+            _ => Err(resp["error"]
+                .as_str()
+                .unwrap_or("iPhone 镜像未返回截图")
+                .into()),
+        }
     }
 
     pub(crate) fn can_reuse_stream(&self, device_serial: Option<&str>, display_id: u32) -> bool {

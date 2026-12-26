@@ -40,6 +40,7 @@ impl StreamControl {
         Some(Self {
             source: match control.get("source").map(|value| value.as_str()) {
                 Some(Some("mumu")) => "mumu",
+                Some(Some("iphoneMirroring")) => "iphoneMirroring",
                 None | Some(Some("scrcpy")) => "scrcpy",
                 _ => return None,
             },
@@ -52,10 +53,10 @@ impl StreamControl {
     pub fn send(&mut self, events: &[StreamTouchEvent]) -> Result<(), String> {
         let duration = events.last().map_or(0, |event| event.at_ms);
         let request = request(
-            if self.source == "mumu" {
-                SidecarCommand::Touch
-            } else {
+            if self.source == "scrcpy" {
                 SidecarCommand::ScrcpyTouch
+            } else {
+                SidecarCommand::Touch
             },
             serde_json::json!({
                 "streamId": self.stream_id,

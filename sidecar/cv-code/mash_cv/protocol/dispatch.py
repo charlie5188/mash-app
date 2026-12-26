@@ -20,6 +20,8 @@ HANDLERS = {
     "set_sequence_recognition_mode": system.set_sequence_recognition_mode,
     "start_mumu_stream": stream.start_mumu_stream,
     "mumu_snapshot": stream.mumu_snapshot,
+    "start_mirror_stream": stream.start_mirror_stream,
+    "mirror_snapshot": stream.mirror_snapshot,
     "touch": stream.send_touch,
     "scrcpy_touch": stream.send_touch,
     "stop_stream": stream.stop_stream,

@@ -3,6 +3,7 @@
 
 mod artifacts;
 mod filesystem;
+mod iphone_mirroring;
 mod macos_version;
 #[cfg(desktop)]
 mod menu;
@@ -20,6 +21,9 @@ pub(crate) use window_chrome::{
 pub(crate) use artifacts::runtime_platform_key_from;
 pub(crate) use artifacts::{adb_executable_name, runtime_exe_name, runtime_platform_key};
 pub(crate) use filesystem::{copy_symlink, extract_zip_symlink, make_runtime_executable};
+pub(crate) use iphone_mirroring::{
+    iphone_mirroring_helper, iphone_mirroring_status, supports_iphone_mirroring,
+};
 pub(crate) use macos_version::{macos_product_version, MacOsVersion};
 #[cfg(desktop)]
 pub(crate) use menu::configure_app_menu;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke, listen } from "../../tauri";
 
-export type Backend = "adb" | "mumu";
+export type Backend = "adb" | "mumu" | "iphoneMirroring";
 export interface DeviceConnection {
   backend: Backend;
   choices: Backend[];

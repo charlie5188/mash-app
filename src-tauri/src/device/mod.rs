@@ -3,6 +3,7 @@
 
 pub(crate) mod android;
 pub(crate) mod capture;
+pub(crate) mod iphone_mirroring;
 pub(crate) mod manager;
 pub(crate) mod mumu;
 
@@ -31,6 +32,7 @@ pub(crate) enum DeviceTarget {
         #[serde(skip)]
         window_fallback: bool,
     },
+    IphoneMirroring,
 }
 
 pub(crate) enum ConnectionPurpose {
@@ -54,6 +56,7 @@ impl DeviceTarget {
         match self {
             Self::Adb { .. } => "正在连接 ADB…",
             Self::Mumu { .. } => "正在连接 MuMu…",
+            Self::IphoneMirroring => "正在连接 iPhone 镜像…",
         }
     }
 
@@ -68,6 +71,7 @@ impl DeviceTarget {
             } => client
                 .active_native_game()
                 .is_some_and(|binding| binding.bound_to(install_path, *vm_index, *window_fallback)),
+            Self::IphoneMirroring => client.active_mirror().is_some(),
             Self::Adb { .. } => false, // Re-resolve the Android display and touch preference.
         }
     }
@@ -85,6 +89,7 @@ impl DeviceTarget {
                 window_fallback,
             } => mumu::Binding::open(install_path, vm_index, purpose, window_fallback)
                 .map(DeviceSession::new),
+            Self::IphoneMirroring => iphone_mirroring::Binding::open(app).map(DeviceSession::new),
         }
     }
 }
@@ -164,6 +169,7 @@ impl DeviceSession {
 /// Resolve backend resources before borrowing the cached sidecar.
 pub(crate) enum FrameSource<'a> {
     Mumu(&'a mumu::Binding),
+    IphoneMirroring(&'a iphone_mirroring::Binding),
     Scrcpy { adb: &'a Adb, jar: PathBuf },
 }
 
@@ -176,6 +182,7 @@ impl FrameSource<'_> {
     ) -> Result<(u32, u32), CvError> {
         match self {
             Self::Mumu(binding) => client.start_mumu(binding),
+            Self::IphoneMirroring(binding) => client.start_mirror(binding),
             Self::Scrcpy { adb, jar } => client.start_stream(app, adb, jar, cancel),
         }
     }
@@ -186,6 +193,7 @@ impl FrameSource<'_> {
                 format!("MuMu 原生视频流启动失败，请重新连接: {error}"),
                 None,
             ),
+            Self::IphoneMirroring(_) => (error.to_string(), None),
             Self::Scrcpy { .. } => android::stream_failure(error.to_string()),
         }
     }
@@ -212,6 +220,14 @@ mod tests {
                 "backend": "adb", "serial": "emulator-5554"
             })
         );
+    }
+
+    #[test]
+    fn iphone_target_has_no_instance_identity() {
+        let value = json!({"backend": "iphoneMirroring"});
+        let target: DeviceTarget = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(target, DeviceTarget::IphoneMirroring);
+        assert_eq!(serde_json::to_value(target).unwrap(), value);
     }
 
     #[test]

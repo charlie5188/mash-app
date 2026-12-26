@@ -118,6 +118,22 @@ class FrameSource:
         except Exception as exc:
             return {"ok": False, "error": str(exc)}
 
+    def start_mirror(self, cmd: dict, matcher) -> dict:
+        from mash_cv.streaming.mirror import MirrorStream
+
+        try:
+            if self.stream is not None:
+                result = self.stop_stream()
+                if not result["ok"]:
+                    return result
+            stream = MirrorStream(cmd, matcher)
+            width, height = stream.start()
+            self.stream = stream
+            return {"ok": True, "width": width, "height": height,
+                    "displayId": stream.display_id, "control": stream.control_info()}
+        except Exception as exc:
+            return {"ok": False, "error": str(exc)}
+
     def send_touch(self, cmd: dict) -> dict:
         if self.stream is None:
             return {"ok": False, "error": "stream not started"}

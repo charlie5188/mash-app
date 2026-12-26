@@ -1,7 +1,7 @@
 //! Backend selection lives outside Android settings. A read lease pins the
 //! transport across blocking IPC. A transition excludes readers without holding
 //! the configuration mutex while waiting for the device.
-use super::{mumu, DeviceTarget};
+use super::{iphone_mirroring, mumu, DeviceTarget};
 use crate::commands::{adb, debug::DebugSidecar, emulator, settings::AdbDeviceSettings};
 use crate::profiles::shared_resources::ProfileWork;
 use crate::ProfileApp;
@@ -30,6 +30,7 @@ pub(crate) struct DeviceStatus {
 }
 
 const CAPTURE_NOTICE: &str = "MuMu 原生连接暂不支持抓包，抓包功能很快会上线。";
+const MIRROR_CAPTURE_NOTICE: &str = "iPhone 镜像连接不支持抓包。";
 const BUSY: &str = "设备正在使用，请稍后重试";
 const STALE: &str = "设备选择已变化，请刷新后重试";
 
@@ -39,6 +40,7 @@ pub(crate) enum Backend {
     #[default]
     Adb,
     Mumu,
+    IphoneMirroring,
 }
 
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -86,6 +88,7 @@ impl Backend {
         match self {
             Self::Adb => &backend::Android,
             Self::Mumu => &backend::MuMu,
+            Self::IphoneMirroring => &backend::IphoneMirroring,
         }
     }
 
@@ -101,6 +104,7 @@ impl Backend {
         match self {
             Self::Adb => describe(backend::Android),
             Self::Mumu => describe(backend::MuMu),
+            Self::IphoneMirroring => describe(backend::IphoneMirroring),
         }
     }
 
@@ -114,6 +118,9 @@ impl Selection {
         let mut choices = vec![Backend::Adb];
         if crate::platform::supports_emulator_selection() {
             choices.push(Backend::Mumu);
+        }
+        if crate::platform::supports_iphone_mirroring() {
+            choices.push(Backend::IphoneMirroring);
         }
         Connection {
             selection: self.clone(),
@@ -463,6 +470,19 @@ mod tests {
                 && !tools.resolution
         );
         assert_eq!(tools.capture_notice, Some(CAPTURE_NOTICE));
+    }
+    #[test]
+    fn iphone_mirroring_is_offered_only_where_it_exists() {
+        let selected: Selection = serde_json::from_str(r#"{"backend":"iphoneMirroring"}"#).unwrap();
+        let connection = selected.connection();
+        assert_eq!(
+            connection.choices.contains(&Backend::IphoneMirroring),
+            cfg!(target_os = "macos")
+        );
+        let wire = serde_json::to_value(connection).unwrap();
+        assert_eq!(wire["backend"], "iphoneMirroring");
+        assert_eq!(wire["capabilities"]["packetCapture"], false);
+        assert_eq!(wire["capabilities"]["installations"], false);
     }
     #[test]
     fn profile_selection_survives_reload_without_affecting_other_accounts() {

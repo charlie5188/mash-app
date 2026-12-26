@@ -29,6 +29,15 @@ installConsoleErrorFilter();
 // no-op implementations so component tests can mount Radix components
 // without crashing.
 if (typeof window !== "undefined") {
+  // Recent Node versions define their own localStorage, which is undefined
+  // without --localstorage-file and keeps Vitest from exposing jsdom's.
+  if (!window.localStorage) {
+    const { jsdom } = globalThis as unknown as { jsdom: { window: Window } };
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: jsdom.window.localStorage,
+    });
+  }
   if (!window.matchMedia) {
     window.matchMedia = (query: string) => ({
       matches: false,
