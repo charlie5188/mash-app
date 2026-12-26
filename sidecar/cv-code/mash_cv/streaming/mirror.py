@@ -18,6 +18,7 @@ from mash_cv.streaming.protocol import FrameBuffer
 
 _START_TIMEOUT = 12
 _SILENCE_SECONDS = 5
+_UNUSABLE_SECONDS = 5
 _SETTLE_SECONDS = 0.12
 
 
@@ -54,6 +55,7 @@ class MirrorStream(FrameBuffer):
         self._last_contact = None
         self._cached = (None, None, CENTERED, None)
         self._scale = 2.0
+        self._unusable = None  # When the current series of unusable pictures began and was last read.
         self.display_id = 0
 
     # Lifecycle
@@ -154,9 +156,23 @@ class MirrorStream(FrameBuffer):
         try:
             _, layout, canvas = self._compose(frame)
         except ValueError as exc:
-            self._fail(str(exc))
-            return None, None
+            layout, canvas = self._cached[2:]
+            if canvas is None or self._unusable_for_long():
+                self._fail(str(exc))
+                return None, None
+            # The window turns while mirroring ends or restarts. The run is paused
+            # shortly after, so keep the last picture of the game until then.
+        else:
+            self._unusable = None
         return canvas.copy(), dict(meta, layout=layout.name)
+
+    def _unusable_for_long(self) -> bool:
+        now = time.monotonic()
+        first, last = self._unusable or (now, now)
+        if now - last > 1:
+            first = now  # Nobody was reading in between: the run was paused.
+        self._unusable = (first, now)
+        return now - first > _UNUSABLE_SECONDS
 
     def get_raw_frame(self):
         """The window as captured, for calibrating the layouts."""

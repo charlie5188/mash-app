@@ -1,4 +1,5 @@
 //! Pause and stop buttons that stay beside the mirrored phone during a run.
+//! The panel also reports when the phone is picked up and the mirroring ends.
 use crate::operation_log;
 use crate::runner::{BattleRunHandle, LogLevel, RunnerState};
 use std::io::{BufRead, BufReader, Write};
@@ -54,13 +55,17 @@ impl RunPanel {
         let mut input = child.stdin.take().expect("piped stdin");
         let output = child.stdout.take().expect("piped stdout");
 
+        run.phone_watched.store(true, Ordering::Relaxed);
         let (target, clicked) = (app.clone(), run.clone());
         std::thread::spawn(move || {
             for line in BufReader::new(output).lines().map_while(Result::ok) {
-                if let Some(message) = handle_click(&clicked, &line) {
+                if let Some(message) = handle_event(&clicked, &line) {
                     operation_log::emit(&target, LogLevel::Info, message);
                 }
             }
+            // Without the panel nobody can report that the phone is back.
+            clicked.phone_watched.store(false, Ordering::Relaxed);
+            clicked.set_phone_away(false);
         });
 
         let closed = Arc::new(AtomicBool::new(false));
@@ -91,7 +96,7 @@ impl Drop for RunPanel {
     }
 }
 
-fn handle_click(run: &BattleRunHandle, action: &str) -> Option<&'static str> {
+fn handle_event(run: &BattleRunHandle, action: &str) -> Option<&'static str> {
     match action {
         "pause" => run
             .toggle_pause()
@@ -100,6 +105,14 @@ fn handle_click(run: &BattleRunHandle, action: &str) -> Option<&'static str> {
         "stop" => {
             run.request_stop();
             Some("已请求停止自动化")
+        }
+        "away" => {
+            run.set_phone_away(true);
+            None
+        }
+        "back" => {
+            run.set_phone_away(false);
+            Some("iPhone 镜像已重新连接，点击继续后接着运行")
         }
         _ => None,
     }
@@ -133,22 +146,30 @@ mod tests {
     fn clicks_drive_the_run_and_the_panel_follows_it() {
         let run = BattleRunHandle::new(uuid::Uuid::new_v4(), RunnerState::Running, None);
         assert_eq!(status(&run), "running");
-        assert!(handle_click(&run, "pause").is_some());
+        assert!(handle_event(&run, "pause").is_some());
         assert_eq!(status(&run), "pausing");
         run.transition_lifecycle(RunnerLifecycleEvent::PauseEntered);
         assert_eq!(status(&run), "paused");
-        assert!(handle_click(&run, "pause").is_none());
+        assert!(handle_event(&run, "pause").is_none());
         run.transition_lifecycle(RunnerLifecycleEvent::PauseEnded);
         assert_eq!(status(&run), "running");
 
         run.transition_lifecycle(RunnerLifecycleEvent::VerificationBlocked);
         assert_eq!(status(&run), "checking");
-        assert!(handle_click(&run, "pause").is_none());
+        assert!(handle_event(&run, "pause").is_none());
         assert_eq!(status(&run), "checking");
 
-        assert!(handle_click(&run, "unknown").is_none());
+        run.transition_lifecycle(RunnerLifecycleEvent::VerificationResolved);
+        assert!(handle_event(&run, "away").is_none());
+        assert_eq!(status(&run), "pausing");
+        assert!(handle_event(&run, "pause").is_none());
+        assert_eq!(status(&run), "pausing");
+        assert!(handle_event(&run, "back").is_some());
+        assert_eq!(status(&run), "pausing");
+
+        assert!(handle_event(&run, "unknown").is_none());
         assert!(!run.cancel.load(Ordering::Relaxed));
-        assert!(handle_click(&run, "stop").is_some());
+        assert!(handle_event(&run, "stop").is_some());
         assert_eq!(status(&run), "stopping");
     }
 }

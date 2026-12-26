@@ -27,6 +27,9 @@ impl BattleRunHandle {
         let state = self.state.lock().unwrap();
         let paused = self.pause.load(Ordering::Relaxed);
         let next = next(paused);
+        if !next && self.phone_away.load(Ordering::Relaxed) {
+            return Err("请先重新连接 iPhone 并回到游戏画面".into());
+        }
         // A formation check also shows as Paused. It has its own way to continue.
         if next
             && !paused
@@ -37,6 +40,20 @@ impl BattleRunHandle {
         }
         self.pause.store(next, Ordering::Relaxed);
         Ok(next)
+    }
+
+    /// Leaving pauses the run. Coming back does not continue it: the user may
+    /// still be on another screen.
+    pub(crate) fn set_phone_away(&self, away: bool) {
+        let _state = self.state.lock().unwrap();
+        if away {
+            self.pause.store(true, Ordering::Relaxed);
+        }
+        self.phone_away.store(away, Ordering::Relaxed);
+    }
+
+    pub(super) fn on_hold(&self) -> bool {
+        self.pause.load(Ordering::Relaxed) || self.phone_away.load(Ordering::Relaxed)
     }
 
     pub(crate) fn worker_started(&self) -> bool {
@@ -52,6 +69,13 @@ impl BattleRunHandle {
         let event = match event {
             RunnerLifecycleEvent::WorkerStarted
                 if *state == RunnerState::Starting && self.cancel.load(Ordering::Relaxed) =>
+            {
+                RunnerLifecycleEvent::StopRequested
+            }
+            // Reading a phone that is gone fails. That is not why the run ended.
+            RunnerLifecycleEvent::Failed { .. }
+                if self.cancel.load(Ordering::Relaxed)
+                    && self.phone_away.load(Ordering::Relaxed) =>
             {
                 RunnerLifecycleEvent::StopRequested
             }
@@ -172,6 +196,7 @@ impl Runner {
     }
 
     pub(crate) fn sidecar(&mut self) -> &mut SidecarClient {
+        self.hold_while_phone_away();
         self.sidecar.as_mut().expect("runner sidecar missing")
     }
 
@@ -182,28 +207,76 @@ impl Runner {
     /// Hold here while the user has paused the run. Call only between complete
     /// actions: the screen is read again afterwards, and progress is kept.
     pub(crate) fn hold_while_paused(&mut self) {
-        if !self.run.pause.load(Ordering::Relaxed)
-            || self.is_cancelled()
+        if self.run.pause.load(Ordering::Relaxed) {
+            self.hold();
+        }
+    }
+
+    /// The phone can leave in the middle of an action, so every read and touch
+    /// passes here. The action continues where it was after the return.
+    fn hold_while_phone_away(&mut self) {
+        if self.run.phone_away.load(Ordering::Relaxed) {
+            self.hold();
+        }
+    }
+
+    fn hold(&mut self) {
+        if self.is_cancelled()
             || !self
                 .transition_lifecycle(RunnerLifecycleEvent::PauseEntered)
                 .accepted
         {
             return;
         }
-        self.emit("", "已暂停，进度已保留");
-        while self.run.pause.load(Ordering::Relaxed) && !self.is_cancelled() {
-            self.checkpoint_run_statistics_if_due();
-            thread::sleep(Duration::from_millis(100));
+        if !self.run.phone_away.load(Ordering::Relaxed) {
+            self.emit("", "已暂停，进度已保留");
         }
+        clock::hold(|| {
+            let mut told_away = false;
+            while self.run.on_hold() && !self.is_cancelled() {
+                if self.run.phone_away.load(Ordering::Relaxed) && !told_away {
+                    told_away = true;
+                    self.emit_warn(
+                        "",
+                        "iPhone 镜像已断开，已自动暂停。重新连接并回到游戏画面后，请点击继续",
+                    );
+                }
+                self.checkpoint_run_statistics_if_due();
+                thread::sleep(Duration::from_millis(100));
+            }
+        });
         if self.is_cancelled() {
             return;
         }
-        let now = Instant::now();
-        self.battle.resume_after_pause(now);
-        self.settlement.friend_request.resume_after_pause(now);
-        self.bond_limit.resume_after_pause(now);
         self.transition_lifecycle(RunnerLifecycleEvent::PauseEnded);
         self.emit("", "继续运行");
+    }
+
+    /// The helper refuses to touch anything but the phone. A refusal can arrive
+    /// before the report that the phone is away, so give that a moment.
+    fn touch(
+        &mut self,
+        send: impl Fn(&mut dyn TouchBackend) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut attempts = 0;
+        loop {
+            self.hold_while_phone_away();
+            let result = send(self.touch.as_mut());
+            attempts += 1;
+            if result.is_ok()
+                || attempts == 3
+                || !self.run.phone_watched.load(Ordering::Relaxed)
+                || self.is_cancelled()
+            {
+                return result;
+            }
+            for _ in 0..15 {
+                if self.run.phone_away.load(Ordering::Relaxed) || self.is_cancelled() {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
     }
 
     pub(crate) fn should_stop_after_current(&self) -> bool {
@@ -211,6 +284,9 @@ impl Runner {
     }
 
     pub(crate) fn fail_action(&self, screen: &str, action: &str, err: String) {
+        if self.is_cancelled() && self.run.phone_away.load(Ordering::Relaxed) {
+            return; // Stopped while the phone was away.
+        }
         let message = format!("{action}失败: {err}");
         self.transition_lifecycle(RunnerLifecycleEvent::Failed {
             message: message.clone(),
@@ -230,7 +306,7 @@ impl Runner {
 
     pub(super) fn try_tap_at(&mut self, point: Point) -> Result<(), String> {
         let (px, py) = point.to_physical(self.screen_w, self.screen_h);
-        self.touch.tap(px, py)
+        self.touch(|touch| touch.tap(px, py))
     }
 
     /// Hold a stationary touch at `point` for a controlled duration. The
@@ -240,7 +316,7 @@ impl Runner {
     pub(crate) fn press_at(&mut self, screen: &str, point: Point, duration_ms: u32) -> bool {
         let (px, py) = point.to_physical(self.screen_w, self.screen_h);
         let press = (px, py);
-        match self.touch.swipe_with_settle(press, press, 0, duration_ms) {
+        match self.touch(|touch| touch.swipe_with_settle(press, press, 0, duration_ms)) {
             Ok(()) => true,
             Err(err) => {
                 self.fail_action(screen, "按压", err);
@@ -274,7 +350,7 @@ impl Runner {
     ) -> bool {
         let from_px = from.to_physical(self.screen_w, self.screen_h);
         let to_px = to.to_physical(self.screen_w, self.screen_h);
-        match self.touch.swipe(from_px, to_px, duration_ms) {
+        match self.touch(|touch| touch.swipe(from_px, to_px, duration_ms)) {
             Ok(()) => true,
             Err(err) => {
                 self.fail_action(screen, "滑动", err);
@@ -298,8 +374,7 @@ impl Runner {
         let from_px = from.to_physical(self.screen_w, self.screen_h);
         let to_px = to.to_physical(self.screen_w, self.screen_h);
         match self
-            .touch
-            .swipe_with_settle(from_px, to_px, swipe_ms, settle_ms)
+            .touch(|touch| touch.swipe_with_settle(from_px, to_px, swipe_ms, settle_ms))
         {
             Ok(()) => true,
             Err(err) => {
@@ -336,7 +411,7 @@ impl Runner {
     ) -> AutomationResult<bool> {
         #[cfg(dev)]
         let _span = battle_span!(self, "battle.element_wait").entered();
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let mut taps: u32 = 0;
         loop {
             if self.is_cancelled() {
@@ -382,7 +457,7 @@ impl Runner {
         interval: Duration,
         timeout: Duration,
     ) -> AutomationResult<bool> {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let mut taps: u32 = 0;
         loop {
             if self.is_cancelled() {
@@ -457,7 +532,7 @@ impl Runner {
         status_text: &str,
         timeout_text: &str,
     ) -> AutomationResult<bool> {
-        let start = std::time::Instant::now();
+        let start = Instant::now();
         let mut tick: u32 = 0;
         loop {
             if self.is_cancelled() {

@@ -207,20 +207,6 @@ impl BattleState {
         }
     }
 
-    /// Time spent on hold must not count towards any wait that spans loop passes.
-    pub(crate) fn resume_after_pause(&mut self, at: Instant) {
-        self.resume_after_team_verification(at);
-        if let BattleFlowState::AwaitingAttackScreen { started_at }
-        | BattleFlowState::AwaitingAttackResolution { started_at }
-        | BattleFlowState::AwaitingPostAttackHud { started_at } = &mut self.flow
-        {
-            *started_at = at;
-        }
-        self.speed_wait = BattleSpeedWait::default();
-        self.attack_animation_skip_at = self.attack_animation_skip_at.map(|_| at);
-        self.initial_hud_wait_started_at = None;
-    }
-
     pub(crate) fn awaiting_attack_resolution(&self) -> bool {
         matches!(
             self.flow,

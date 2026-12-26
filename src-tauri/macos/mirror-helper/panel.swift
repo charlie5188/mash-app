@@ -3,7 +3,9 @@
 //   mash-mirror-helper panel [--shortcut LABEL]
 //
 // stdin:  one JSON object per change, {"state": …, "completed": n}
-// stdout: "pause" or "stop" for each click. Closing stdin ends the panel.
+// stdout: "pause" or "stop" for each click, "away" when mirroring ends and "back"
+//         when the phone shows a landscape picture again.
+// Closing stdin ends the panel.
 import AppKit
 
 private let panelSize = CGSize(width: 384, height: 64)
@@ -82,6 +84,10 @@ private final class RunPanel {
     private let panel: NSPanel
     private var pause: PanelButton!
     private var stop: PanelButton!
+    private var shown = ("running", 0)
+    private var away = false
+    private var missed = 0
+    private var portrait = false
 
     init() {
         panel = NSPanel(contentRect: CGRect(origin: .zero, size: panelSize),
@@ -115,6 +121,7 @@ private final class RunPanel {
     }
 
     func update(_ state: String, _ completed: Int) {
+        shown = (state, completed)
         detail.stringValue = "已完成 \(completed) 轮"
         pause.enabled = state == "running" || state == "paused"
         stop.enabled = state != "stopping"
@@ -136,12 +143,32 @@ private final class RunPanel {
             title.stringValue = "自动刷本中"
             pause.show("❙❙ 暂停", shortcut)
         }
+        if away && state != "stopping" {
+            title.stringValue = portrait ? "iPhone 已连接" : "iPhone 已断开"
+            pause.enabled = false
+            pause.color = .systemOrange
+            pause.show(portrait ? "请打开 FGO" : "等待重新连接")
+        }
+    }
+
+    private func watch(_ phone: Target) {
+        let view = PhoneView.read(phone)
+        let ready = view == .landscape
+        missed = ready ? 0 : missed + 1
+        let nowAway = away ? !ready : missed >= 3 // Ignore a single odd reading.
+        let nowPortrait = view == .portrait
+        guard nowAway != away || nowPortrait != portrait else { return }
+        if nowAway != away { print(nowAway ? "away" : "back") }
+        (away, portrait) = (nowAway, nowPortrait)
+        update(shown.0, shown.1)
     }
 
     func follow() {
-        guard let phone = findTarget()?.frame, let primary = NSScreen.screens.first else {
+        guard let target = findTarget(), let primary = NSScreen.screens.first else {
             return panel.orderOut(nil)
         }
+        watch(target)
+        let phone = target.frame
         let flip = { (rect: CGRect) in
             CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
         }

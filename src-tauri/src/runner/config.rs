@@ -787,6 +787,10 @@ pub(crate) struct BattleRunHandle {
     pub(crate) cancel: AtomicBool,
     /// The user asked to hold. The worker enters `Paused` at its next safe point.
     pub(crate) pause: AtomicBool,
+    /// The mirrored phone is in use elsewhere. Nothing may be read or tapped.
+    pub(crate) phone_away: AtomicBool,
+    /// Something reports `phone_away` for this run.
+    pub(crate) phone_watched: AtomicBool,
     pub(crate) stop_after_current: AtomicBool,
     pub(crate) stop_reason: OnceLock<BattleStopReason>,
     pub(crate) progress: Mutex<BattleRunProgressEvent>,
@@ -799,6 +803,8 @@ impl BattleRunHandle {
             state: Mutex::new(state),
             cancel: AtomicBool::new(false),
             pause: AtomicBool::new(false),
+            phone_away: AtomicBool::new(false),
+            phone_watched: AtomicBool::new(false),
             stop_after_current: AtomicBool::new(false),
             stop_reason: OnceLock::new(),
             progress: Mutex::new(BattleRunProgressEvent {

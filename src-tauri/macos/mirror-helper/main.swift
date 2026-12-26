@@ -72,6 +72,39 @@ func requireTarget() throws -> Target {
         : "找不到 iPhone 镜像窗口，请取消最小化并放在当前桌面")
 }
 
+// MARK: - Connection
+
+/// What the mirroring window shows. When the phone is unlocked, mirroring ends and
+/// the same window turns upright and offers to connect again.
+enum PhoneView {
+    case landscape, portrait, disconnected
+
+    /// The picture of a connected phone has no text elements. Every other page (in
+    /// use, locked, connecting) has. The toolbar proves nothing: it hides itself
+    /// while the pointer is elsewhere.
+    static func read(_ target: Target) -> PhoneView {
+        let app = AXUIElementCreateApplication(target.pid)
+        AXUIElementSetMessagingTimeout(app, 1)
+        let windows = attribute(app, kAXWindowsAttribute) as? [AXUIElement] ?? []
+        if windows.contains(where: {
+            attribute($0, kAXIdentifierAttribute) as? String == "iphone-mirroring-main" && hasText($0, depth: 6)
+        }) { return .disconnected }
+        return target.frame.width > target.frame.height ? .landscape : .portrait
+    }
+
+    private static func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success ? value : nil
+    }
+
+    private static func hasText(_ element: AXUIElement, depth: Int) -> Bool {
+        if attribute(element, kAXRoleAttribute) as? String == kAXStaticTextRole { return true }
+        guard depth > 0, let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement]
+        else { return false }
+        return children.contains { hasText($0, depth: depth - 1) }
+    }
+}
+
 // MARK: - Output
 
 let outputLock = NSLock()
@@ -258,6 +291,12 @@ func requireUncovered(_ target: Target, _ point: CGPoint) throws {
     }
 }
 
+func requireGame(_ target: Target) throws {
+    guard PhoneView.read(target) == .landscape else {
+        throw Failure(message: "iPhone 镜像已断开或不是横屏，本次点击已取消")
+    }
+}
+
 func perform(_ events: [Contact]) throws {
     guard events.count >= 2, events.first?.action == 0, events.last?.action == 1,
           events.dropFirst().dropLast().allSatisfy({ $0.action == 2 })
@@ -267,8 +306,10 @@ func perform(_ events: [Contact]) throws {
     guard CGPreflightPostEventAccess() else {
         throw Failure(message: "缺少模拟鼠标点击的权限，请在系统设置 → 隐私与安全性 → System & App Protection Override 中允许 Mash 控制整台 Mac（macOS 27.3 之前为「辅助功能」），然后重新启动 Mash")
     }
+    try requireGame(requireTarget()) // Leave the screen alone if the phone is gone.
     try bringForward(requireTarget())
     let target = try requireTarget() // Activation can move the window or its toolbar.
+    try requireGame(target)
     for event in events where event.action != 1 { try requireUncovered(target, event.point(in: target.frame)) }
 
     let source = CGEventSource(stateID: .hidSystemState)

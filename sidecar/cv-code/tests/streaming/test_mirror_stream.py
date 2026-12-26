@@ -218,6 +218,28 @@ def test_covered_window_reports_the_failed_tap_and_keeps_the_stream(jp_session, 
         commands.stop_stream(jp_session, {})
 
 
+def test_ended_mirroring_keeps_the_last_game_picture_for_a_moment(jp_session, helper, monkeypatch):
+    now = [100.0]
+    commands.start_mirror_stream(jp_session, helper(read("battle/cards/jp_command.png")))
+    stream = jp_session.frames.stream
+    monkeypatch.setattr("mash_cv.streaming.mirror.time.monotonic", lambda: now[0])
+    game = stream.get_latest_bgr()
+    stream._on_frame(np.zeros((1436, 650, 4), np.uint8))
+
+    def later(seconds):
+        now[0] += seconds
+        stream._last_contact = now[0]
+        return stream.get_latest_bgr()
+
+    assert np.array_equal(later(0.5), game)
+    # A paused run does not read. The time away must not end the stream.
+    assert np.array_equal(later(600), game)
+    for _ in range(5):
+        assert later(0.9) is not None
+    assert later(0.9) is None
+    assert "竖屏" in stream.stopped_error
+
+
 def test_helper_failures_keep_their_reason(jp_session, helper):
     wide = np.zeros((786, 1704, 3), np.uint8)
     assert "屏幕录制" in commands.start_mirror_stream(jp_session, helper(wide, "denied"))["error"]

@@ -41,27 +41,44 @@ fn pause_needs_an_active_run_and_leaves_formation_checks_alone() {
 #[test]
 fn time_on_hold_does_not_count_as_waiting() {
     let start = Instant::now();
-    let resumed = start + Duration::from_secs(600);
     let mut battle = BattleState::new();
-    for event in [
-        BattleFlowEvent::BattleActionable,
-        BattleFlowEvent::AttackButtonTapped { at: start },
-    ] {
-        battle.transition(event);
-    }
-    battle.resume_after_pause(resumed);
-    assert_eq!(battle.attack_screen_wait_started_at(), Some(resumed));
+    battle.transition(BattleFlowEvent::BattleActionable);
+    battle.transition(BattleFlowEvent::AttackButtonTapped { at: start });
+    clock::hold(|| thread::sleep(Duration::from_millis(300)));
+    let waited = Instant::now().duration_since(battle.attack_screen_wait_started_at().unwrap());
+    assert!(waited < Duration::from_millis(200), "{waited:?}");
+    assert!(start.elapsed() < Duration::from_millis(200));
+}
 
-    battle.transition(BattleFlowEvent::AttackScreenDetected);
-    battle.transition(BattleFlowEvent::AttackCardsSubmitted { at: start });
-    battle.resume_after_pause(resumed);
-    assert_eq!(battle.attack_submission_started_at(), Some(resumed));
-    // Skipping animations continues on its usual interval.
-    assert!(!battle.attack_animation_skip_due(Screen::Battle, false, resumed));
-    let later = resumed + Duration::from_secs(1);
-    assert!(battle.attack_animation_skip_due(Screen::Battle, false, later));
+#[test]
+fn a_missing_phone_pauses_until_it_is_back_and_the_user_continues() {
+    let run = run(RunnerState::Running);
+    run.set_phone_away(true);
+    assert!(run.on_hold());
+    run.transition_lifecycle(RunnerLifecycleEvent::PauseEntered);
+    assert!(run.set_paused(false).is_err());
+    assert!(run.toggle_pause().is_err());
 
-    battle.transition(BattleFlowEvent::PostAttackHudWaitStarted { at: start });
-    battle.resume_after_pause(resumed);
-    assert_eq!(battle.post_attack_hud_wait_started_at(), Some(resumed));
+    run.set_phone_away(false);
+    assert!(run.on_hold(), "returning alone must not continue the run");
+    assert_eq!(run.toggle_pause(), Ok(false));
+    assert!(!run.on_hold());
+}
+
+#[test]
+fn stopping_while_the_phone_is_away_is_not_a_failure() {
+    let failed = || RunnerLifecycleEvent::Failed {
+        message: "点击失败".into(),
+    };
+    let stopped = run(RunnerState::Running);
+    stopped.set_phone_away(true);
+    stopped.request_stop();
+    assert_eq!(stopped.transition_lifecycle(failed()).next, RunnerState::Idle);
+
+    let broken = run(RunnerState::Running);
+    broken.set_phone_away(true);
+    assert!(matches!(
+        broken.transition_lifecycle(failed()).next,
+        RunnerState::Error { .. }
+    ));
 }
