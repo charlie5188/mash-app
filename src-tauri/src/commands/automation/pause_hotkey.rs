@@ -11,6 +11,11 @@ const LABEL: &str = "⌃⌥P";
 pub(super) struct PauseHotkey(Option<tauri::AppHandle>);
 
 impl PauseHotkey {
+    /// What to press, if the key is available.
+    pub(super) fn label(&self) -> Option<&'static str> {
+        self.0.as_ref().map(|_| LABEL)
+    }
+
     /// A key taken by another app costs the shortcut, not the run.
     pub(super) fn register(app: &crate::ProfileApp, run: &Arc<BattleRunHandle>) -> Self {
         let (target, run) = (app.clone(), run.clone());

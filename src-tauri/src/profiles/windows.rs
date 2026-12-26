@@ -241,7 +241,7 @@ impl ProfileWindows {
     }
 }
 
-pub(crate) fn focus(window: &WebviewWindow) -> tauri::Result<()> {
+fn focus(window: &WebviewWindow) -> tauri::Result<()> {
     window.show()?;
     if window.is_minimized()? {
         window.unminimize()?;

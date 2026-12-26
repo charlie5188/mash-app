@@ -90,7 +90,7 @@ impl Settlement {
 /// Counters visible to MCP, notifications and history live only in the handle.
 /// Never hold the progress mutex while recording statistics or emitting events.
 impl BattleRunHandle {
-    pub(super) fn progress_snapshot(&self) -> BattleRunProgressEvent {
+    pub(crate) fn progress_snapshot(&self) -> BattleRunProgressEvent {
         self.progress.lock().unwrap().clone()
     }
 

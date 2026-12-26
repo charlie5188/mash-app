@@ -17,8 +17,11 @@ fn main() {
 
 /// Bundled next to the other macOS resources and started by the sidecar.
 fn build_mirror_helper(root: &std::path::Path) {
-    let source = root.join("macos/mirror-helper/main.swift");
-    println!("cargo:rerun-if-changed={}", source.display());
+    let sources =
+        ["main.swift", "panel.swift"].map(|name| root.join("macos/mirror-helper").join(name));
+    for source in &sources {
+        println!("cargo:rerun-if-changed={}", source.display());
+    }
     let directory = root.join("resources/iphone-mirroring");
     std::fs::create_dir_all(&directory).expect("create mirror helper directory");
     let output = directory.join("mash-mirror-helper");
@@ -30,7 +33,7 @@ fn build_mirror_helper(root: &std::path::Path) {
     let status = std::process::Command::new("xcrun")
         .args(["swiftc", "-O", "-swift-version", "5", "-target"])
         .arg(format!("{arch}-apple-macosx15.0"))
-        .arg(&source)
+        .args(&sources)
         .arg("-o")
         .arg(&output)
         .status()

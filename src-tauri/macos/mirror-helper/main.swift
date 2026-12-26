@@ -2,6 +2,7 @@
 //
 //   mash-mirror-helper status            one JSON line, never prompts
 //   mash-mirror-helper serve [--control] frames on stdout, commands on stdin
+//   mash-mirror-helper panel             run controls beside the window, see panel.swift
 //
 // Gestures move the real cursor. iPhone Mirroring ignores events that are posted
 // to its process, with or without the window in front (macOS 27.3.1).
@@ -382,7 +383,8 @@ func serve() {
 switch arguments.first {
 case "status": status()
 case "serve": serve()
+case "panel": showPanel()
 default:
-    FileHandle.standardError.write(Data("usage: mash-mirror-helper status | serve [--control]\n".utf8))
+    FileHandle.standardError.write(Data("usage: mash-mirror-helper status | serve [--control] | panel\n".utf8))
     exit(2)
 }

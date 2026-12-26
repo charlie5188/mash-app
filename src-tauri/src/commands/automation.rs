@@ -406,8 +406,12 @@ pub(crate) fn start_battle(app: &crate::ProfileApp, start: BattleStart) -> Resul
         };
         let emit = |message: &str| emit_automation_status(&app, &run.state, "", message);
         // Gestures take over the mouse here, so the buttons in Mash are hard to reach.
-        let _pause_hotkey = matches!(device_target, crate::device::DeviceTarget::IphoneMirroring)
-            .then(|| pause_hotkey::PauseHotkey::register(&app, &run));
+        let _run_controls = matches!(device_target, crate::device::DeviceTarget::IphoneMirroring)
+            .then(|| {
+                let hotkey = pause_hotkey::PauseHotkey::register(&app, &run);
+                let panel = run_panel::RunPanel::open(&app, &run, hotkey.label());
+                (hotkey, panel)
+            });
         let Some(session) = prepare_automation_session(
             &app,
             server,
@@ -556,6 +560,7 @@ mod enhancement;
 mod friend_point;
 mod lottery_draw;
 mod pause_hotkey;
+mod run_panel;
 mod startup;
 pub(crate) use craft_essence::*;
 pub(crate) use enhancement::*;

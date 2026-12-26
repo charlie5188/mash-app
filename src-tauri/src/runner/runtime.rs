@@ -191,10 +191,6 @@ impl Runner {
             return;
         }
         self.emit("", "已暂停，进度已保留");
-        // Input may have left another app in front. Show where to continue.
-        if let Some(window) = self.app_handle.window() {
-            let _ = crate::profiles::windows::focus(&window);
-        }
         while self.run.pause.load(Ordering::Relaxed) && !self.is_cancelled() {
             self.checkpoint_run_statistics_if_due();
             thread::sleep(Duration::from_millis(100));
