@@ -1,4 +1,5 @@
-// Run controls that stay beside the iPhone Mirroring window.
+// Run controls that stay beside the iPhone Mirroring window. While the run is held
+// the Mac is free for other work, so they show only with that window or Mash in front.
 //
 //   mash-mirror-helper panel [--shortcut LABEL]
 //
@@ -26,6 +27,12 @@ func panelOrigin(beside phone: CGRect, within screen: CGRect) -> CGPoint {
     }
     // The phone fills the screen. Its top strip is the window toolbar, not the game.
     return CGPoint(x: centered, y: max(screen.minY, phone.minY + 38 - panelSize.height))
+}
+
+/// Mash starts this process, so it is the parent.
+func panelIsWanted(state: String, front: pid_t?, phone: pid_t, mash: pid_t = getppid()) -> Bool {
+    guard state == "paused" || state == "checking" else { return true }
+    return front == phone || front == mash
 }
 
 private final class PanelButton: NSView {
@@ -167,7 +174,11 @@ private final class RunPanel {
         guard let target = findTarget(), let primary = NSScreen.screens.first else {
             return panel.orderOut(nil)
         }
-        watch(target)
+        watch(target) // Also while hidden: the phone can leave at any time.
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        guard panelIsWanted(state: shown.0, front: front, phone: target.pid) else {
+            return panel.orderOut(nil)
+        }
         let phone = target.frame
         let flip = { (rect: CGRect) in
             CGRect(x: rect.minX, y: primary.frame.maxY - rect.maxY, width: rect.width, height: rect.height)
